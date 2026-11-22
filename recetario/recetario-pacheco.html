@@ -93,6 +93,9 @@ ul.ing.two li{break-inside:avoid}
 .idx a{display:flex;gap:.35em;color:var(--ink);text-decoration:none;font-size:.92em}
 .idx a .dots{flex:1;border-bottom:.08em dotted var(--ink);transform:translateY(-.3em);min-width:1em}
 .idx a:hover .t{text-decoration:underline}
+.idx .mk{display:inline-block;width:1.2em;color:var(--soft)}
+.idx .mk.on{color:var(--ink);font-weight:700}
+.summary .mk.on{color:#bfe3a8;font-weight:700}
 #meas{position:absolute;left:-10000px;top:0;width:520px}
 </style>
 
@@ -495,7 +498,8 @@ ul.ing.two li{break-inside:avoid}
     <h1>Recetario Pacheco</h1>
     <p>Todas las recetas con tu diseño final. Cada hoja tiene el mismo espacio que tu mojito, que está a tope: si una receta no cabe, sigue en la hoja siguiente.</p>
   </header>
-  <section class="summary" aria-label="Resumen de hojas"><table><thead><tr><th>Receta</th><th>De</th><th>Hojas</th><th>Páginas</th></tr></thead><tbody id="sum"></tbody></table></section>
+  <p id="progress" style="text-align:center;margin:0;color:var(--note)"></p>
+  <section class="summary" aria-label="Resumen de hojas"><table><thead><tr><th>Copiada</th><th>Receta</th><th>De</th><th>Hojas</th><th>Páginas</th></tr></thead><tbody id="sum"></tbody></table></section>
   <article id="indice"><h2>Índice</h2><div class="pages" id="idxpages"></div></article>
   <main id="book" class="wrap" style="gap:34px"></main>
 </div>
@@ -766,7 +770,7 @@ function build(){
   let pg=1;const book=document.getElementById("book");let html="",sum="";
   R.forEach(r=>{r.pages=paginate(r);r.p0=pg;pg+=r.pages.length;});
   R.forEach(r=>{const N=r.pages.length,rng=N>1?`${r.p0}-${r.p0+N-1}`:`${r.p0}`;
-    sum+=`<tr><td><a href="#${r.id}">${esc(r.t)}</a></td><td>${esc(r.who)}</td><td class="n"><span class="chip ${N===2?"two":N>=3?"three":""}">${N} ${N>1?"hojas":"hoja"}</span></td><td class="n">${rng}</td></tr>`;
+    sum+=`<tr><td class="n"><span class="mk" data-mk="${r.id}"></span></td><td><a href="#${r.id}">${esc(r.t)}</a></td><td>${esc(r.who)}</td><td class="n"><span class="chip ${N===2?"two":N>=3?"three":""}">${N} ${N>1?"hojas":"hoja"}</span></td><td class="n">${rng}</td></tr>`;
     html+=`<article id="${r.id}" class="${done[r.id]?"is-done":""}"><h2>${esc(r.t)}</h2><div class="pages">${r.pages.map((p,i)=>`<div class="pgw">${p}<div class="pglabel">Página ${r.p0+i}${N>1?` · hoja ${i+1} de ${N}`:""}</div></div>`).join("")}</div>
      <div class="side">${r.warn?`<div class="warn"><b>Falta confirmar:</b> ${esc(r.warn)}</div>`:""}<label class="done"><input type="checkbox" id="done-${r.id}" ${done[r.id]?"checked":""}> Ya copiada al libro</label></div></article>`;});
   book.innerHTML=html; document.getElementById("sum").innerHTML=sum;
@@ -774,7 +778,7 @@ function build(){
   // index sheet
   let ih=`<div class="sheet idx">${chrome({})}<h3>Índice</h3>`,last="";
   R.forEach(r=>{if(r.chap!==last){ih+=`<div class="chap">${esc(r.chap)}</div>`;last=r.chap;}
-    ih+=`<a href="#${r.id}"><span class="t">${esc(r.t)}</span><span class="dots"></span><span>${r.p0}</span></a>`;});
+    ih+=`<a href="#${r.id}"><span class="mk" data-mk="${r.id}"></span><span class="t">${esc(r.t)}</span><span class="dots"></span><span>${r.p0}</span></a>`;});
   document.getElementById("idxpages").innerHTML=`<div class="pgw">${ih}</div></div>`;
   meas.innerHTML="";
   // drop any loose doodle that lands on top of text
@@ -782,8 +786,25 @@ function build(){
     s.querySelectorAll(":scope > svg.deco").forEach(d=>{const r=d.getBoundingClientRect();
       if(txt.some(x=>r.left<x.right&&r.right>x.left&&r.top<x.bottom&&r.bottom>x.top)) d.remove();});});
 }
-build();
-if(document.fonts&&document.fonts.ready) document.fonts.ready.then(build);
-document.getElementById("book").addEventListener("change",e=>{if(!e.target.id.startsWith("done-"))return;const id=e.target.id.slice(5);done[id]=e.target.checked;
-  e.target.closest("article").classList.toggle("is-done",e.target.checked);try{localStorage.setItem("libro-done",JSON.stringify(done))}catch(err){}});
+// "ya copiada al libro": shown in the index and the summary, saved for everyone when the page can
+function applyDone(){
+  document.querySelectorAll("[data-mk]").forEach(s=>{const on=!!done[s.dataset.mk];s.textContent=on?"✓":"○";s.classList.toggle("on",on);s.title=on?"Copiada al libro":"Sin copiar";});
+  R.forEach(r=>{const c=document.getElementById("done-"+r.id);if(c)c.checked=!!done[r.id];const a=document.getElementById(r.id);if(a)a.classList.toggle("is-done",!!done[r.id]);});
+  const n=R.filter(r=>done[r.id]).length,el=document.getElementById("progress");if(el)el.textContent=`Copiadas al libro: ${n} de ${R.length}`;
+}
+const buildAll=()=>{build();applyDone();};
+buildAll();
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(buildAll);
+let shared=null;
+document.getElementById("book").addEventListener("change",async e=>{if(!e.target.id.startsWith("done-"))return;const id=e.target.id.slice(5),on=e.target.checked;done[id]=on;applyDone();
+  if(shared){try{await shared.collection("hechas").doc(id).set({done:on});}catch(err){}}
+  else{try{localStorage.setItem("libro-done",JSON.stringify(done))}catch(err){}}});
+(async()=>{ if(!window.claude||!claude.use) return; let db=null; try{db=await claude.use("db");}catch(e){} if(!db) return; shared=db;
+  let migrated=false;
+  db.collection("hechas").onSnapshot(snap=>{
+    if(snap.empty&&!snap.metadata.fromCache&&!migrated){migrated=true;const local=Object.keys(done).filter(k=>done[k]);
+      (async()=>{for(const k of local){try{await db.collection("hechas").doc(k).set({done:true});}catch(e){}}})();return;}
+    const m={};snap.docs.forEach(d=>{const v=d.data();if(v&&v.done)m[d.id]=true;});done=m;applyDone();
+  },()=>{});
+})();
 </script>
